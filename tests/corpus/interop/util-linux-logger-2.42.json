@@ -1,0 +1,79 @@
+{
+ "_provenance": {
+  "tool": "logger from util-linux 2.42 (Arch Linux, WSL2, Linux 6.6.87.2-microsoft-standard-WSL2)",
+  "how": "tools/capture_util_linux_logger.py: logger -n 127.0.0.1 -P <port> --rfc5424 [...] sent to a local socket that records the bytes, once per case, 2026-11-13",
+  "sanitized": "the machine's host name was replaced by 'wsl-host' (HOSTNAME field only); every other octet is as received, including the volatile timestamps and timeQuality values",
+  "licence": "the bytes are short log lines produced by running a command, with no third-party text"
+ },
+ "cases": {
+  "udp-default": {
+   "transport": "udp",
+   "args": [
+    "--rfc5424",
+    "-t",
+    "capture",
+    "hello from logger"
+   ],
+   "bytes": [
+    "3c31333e3120323032362d31312d31335431373a30383a33372e3738393431322d30383a30302077736c2d686f73742063617074757265202d202d205b74696d655175616c69747920747a4b6e6f776e3d22312220697353796e6365643d2230225d2068656c6c6f2066726f6d206c6f67676572"
+   ]
+  },
+  "udp-sd": {
+   "transport": "udp",
+   "args": [
+    "--rfc5424",
+    "--msgid",
+    "ID47",
+    "--sd-id",
+    "exampleSDID@32473",
+    "--sd-param",
+    "iut=\"3\"",
+    "--sd-param",
+    "eventSource=\"Application\"",
+    "-t",
+    "capture",
+    "an event"
+   ],
+   "bytes": [
+    "3c31333e3120323032362d31312d31335431373a30383a34302e3739343336342d30383a30302077736c2d686f73742063617074757265202d2049443437205b74696d655175616c69747920747a4b6e6f776e3d22312220697353796e6365643d2230225d5b6578616d706c6553444944403332343733206975743d223322206576656e74536f757263653d224170706c69636174696f6e225d20616e206576656e74"
+   ]
+  },
+  "udp-utf8": {
+   "transport": "udp",
+   "args": [
+    "--rfc5424",
+    "-t",
+    "capture",
+    "caf\u00e9 \u2713"
+   ],
+   "bytes": [
+    "3c31333e3120323032362d31312d31335431373a30383a34332e3739393132302d30383a30302077736c2d686f73742063617074757265202d202d205b74696d655175616c69747920747a4b6e6f776e3d22312220697353796e6365643d2231222073796e6341636375726163793d22323036225d20636166c3a920e29c93"
+   ]
+  },
+  "udp-notime": {
+   "transport": "udp",
+   "args": [
+    "--rfc5424=notime,notq",
+    "-t",
+    "capture",
+    "no timestamp"
+   ],
+   "bytes": [
+    "3c31333e31202d2077736c2d686f73742063617074757265202d202d202d206e6f2074696d657374616d70"
+   ]
+  },
+  "tcp-default": {
+   "transport": "tcp",
+   "args": [
+    "--rfc5424",
+    "-T",
+    "-t",
+    "capture",
+    "hello over tcp"
+   ],
+   "bytes": [
+    "3c31333e3120323032362d31312d31335431373a30383a34392e3830393639342d30383a30302077736c2d686f73742063617074757265202d202d205b74696d655175616c69747920747a4b6e6f776e3d22312220697353796e6365643d2231222073796e6341636375726163793d2233323036225d2068656c6c6f206f766572207463700a"
+   ]
+  }
+ }
+}
