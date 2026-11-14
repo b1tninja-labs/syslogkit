@@ -54,8 +54,9 @@ rather than merely incomplete.
 3. **Normative text is never paraphrased from memory.** Fetch it with the `rfc_*`
    tools and cite the section. If the text you fetch does not say what the obligation claims,
    the obligation is wrong: fix the roadmap row and say so in the commit.
-4. **Dependencies.** `pyproject.toml` here declares no runtime dependencies: standard library only
-   (TLS is `ssl`). The `cryptography` package may be used for cryptographic primitives, and today
+4. **Dependencies.** `pyproject.toml` here declares one runtime dependency, the sibling `idnawire`
+   (`docs/strategy.md` justifies it); everything else is the standard library (TLS is `ssl`). The
+   `cryptography` package may be used for cryptographic primitives, and today
    only the tests use it. Everything else, every wire format, is ours. Adding a runtime
    dependency needs a paragraph of justification in `docs/strategy.md` explaining
    why the standard library is not enough.

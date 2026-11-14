@@ -32,7 +32,12 @@ classifiers = [
 ]
 # Empty unless a module cannot be honest without it. Every entry needs a sentence in
 # README.md explaining why the zero-dependency rule was broken for it.
-dependencies = []
+#
+# idnawire (IDNA 2008, standard library only) is the portfolio's one home for U-label to A-label
+# conversion; `tls.name_matches` needs it because the standard library's `idna` codec is IDNA 2003 and
+# equates names RFC 5890 keeps apart. It is an unpublished sibling, resolved by path (see pythonpath and
+# mypy_path below and the checkout step in .github/workflows/ci.yml) until it publishes.
+dependencies = ["idnawire"]
 
 [project.optional-dependencies]
 dev = [
@@ -70,7 +75,7 @@ include = ["/syslogkit/", "/tests/", "/docs/", "/README.md", "/ROADMAP.md", "/CH
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "../idnawire"]
 asyncio_mode = "auto"
 addopts = "-ra"
 
@@ -94,6 +99,9 @@ exclude_lines = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+# The CI jobs check idnawire out into .deps/ to satisfy an unpublished dependency; linting a
+# dependency's code is that dependency's gate.
+extend-exclude = [".deps"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "N", "UP", "SIM", "C4", "PT", "RUF", "S", "RET", "ARG"]
@@ -120,3 +128,9 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 no_implicit_optional = true
 ignore_missing_imports = true
+mypy_path = "../idnawire"
+
+# idnawire is written against its own strictness settings; its gate is its own.
+[[tool.mypy.overrides]]
+module = ["idnawire.*"]
+follow_imports = "silent"

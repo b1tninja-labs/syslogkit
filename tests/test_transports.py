@@ -301,6 +301,46 @@ def test_wildcards_can_be_turned_off():
     assert tls.name_matches("a.example.com", "a.example.com", wildcards=False)
 
 
+def _fullwidth(text: str) -> str:
+    """ASCII letters as their full-width forms (U+FF41 onward), which IDNA 2003 maps back."""
+    return "".join(chr(ord(character) + 0xFEE0) for character in text)
+
+
+@pytest.mark.parametrize(
+    ("configured", "presented", "expected"),
+    [
+        # IDNA 2003 maps U+00DF to "ss", so the old codec said these were one name; IDNA 2008 keeps them two
+        ("fass.de", "faß.de", False),
+        ("faß.de", "fass.de", False),
+        ("faß.de", "xn--fa-hia.de", True),
+        ("xn--fa-hia.de", "faß.de", True),
+        ("faß.de", "*.de", False),  # the wildcard still needs one more label
+        ("x.faß.de", "*.xn--fa-hia.de", True),
+        # IDNA 2003 splits a name at U+3002 and maps full-width letters; IDNA 2008 allows neither
+        ("a.b", "a\N{IDEOGRAPHIC FULL STOP}b", False),
+        ("example.com", _fullwidth("example") + ".com", False),
+        # a presented name that is no IDNA 2008 name does not match, and does not raise
+        ("example.com", "xn--a.com", False),
+        ("example.com", "ex\N{COMBINING ACUTE ACCENT}ample.com", False),
+        # case is folded before conversion, as it was
+        ("BÜCHER.example", "xn--bcher-kva.example", True),
+    ],
+)
+def test_names_compare_under_idna_2008_not_2003(configured, presented, expected):
+    """D1 finding 13: `name_matches` used the standard library's IDNA 2003 codec.
+
+    RFC 5425 sec. 5.2 asks for the ACE form "as specified in Section 7 of [RFC5280]", which RFC 8399 (now
+    RFC 9549) moved to IDNA 2008 (RFC 5890). The conversion is `idnawire`'s.
+    """
+    assert tls.name_matches(configured, presented) is expected
+
+
+def test_a_configured_name_that_is_not_idna_2008_is_a_policy_error():
+    for bad in ("a\N{IDEOGRAPHIC FULL STOP}b", _fullwidth("e") + "xample.com", "xn--a.example"):
+        with pytest.raises(tls.TlsPolicyError, match="not a valid host name"):
+            tls.name_matches(bad, "example.com")
+
+
 async def test_fingerprint_pinning_accepts_self_signed(pki):
     # the client does not validate the chain or the name; the pin is the authentication
     server = tls.server_context(str(pki["srv"]), str(pki["srv_key"]), anonymous_clients=True)
@@ -333,6 +373,36 @@ async def test_fingerprint_pinning_accepts_self_signed(pki):
 class _NoCertificate:
     def getpeercert(self, binary_form=False):
         return None
+
+
+async def test_a_context_that_verifies_nothing_needs_pins_and_refuses_before_connecting():
+    """D1 finding 13: `send_tls(context=pinned_client_context())` with no pins authenticated nobody, silently."""
+    unverifying = tls.pinned_client_context()
+    for pins in (None, []):
+        with pytest.raises(tls.TlsPolicyError, match="verifies nothing"):
+            await sender.send_tls("127.0.0.1", 1, [make("x")], unverifying, pinned=pins)
+    # a context that verifies is not touched by the rule
+    with pytest.raises(ConnectionRefusedError):  # port 1 refuses: the call went ahead to connect
+        await sender.send_tls("127.0.0.1", 1, [make("x")], ssl.create_default_context())
+
+
+async def test_an_unauthenticated_receiver_is_an_explicit_choice(pki):
+    """RFC 5425 sec. 5.4 allows it ("NOT RECOMMENDED" for the receiver side of the policy): so it is a flag."""
+    server = tls.server_context(str(pki["srv"]), str(pki["srv_key"]), anonymous_clients=True)
+    got: list[bytes] = []
+    listener = await receiver.listen_tls("127.0.0.1", 0, server, lambda m, peer: got.append(m.msg))
+    try:
+        count = await sender.send_tls(
+            "127.0.0.1",
+            listener.address[1],
+            [make("open")],
+            tls.pinned_client_context(),
+            unauthenticated_receiver=True,
+        )
+        assert count == 1
+        await wait_for(lambda: got == [b"open"])
+    finally:
+        await listener.close()
 
 
 def test_no_early_data(pki):

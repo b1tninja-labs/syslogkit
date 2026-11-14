@@ -42,3 +42,17 @@ One string everywhere: the distribution, the import and the console script. A na
 means one thing in the installer, in `import` and on `PATH` is the only arrangement that
 cannot surprise anyone, and it is also why this project does not sit one edit away from a
 project that already exists.
+
+## The one runtime dependency
+
+`idnawire` (D:\code\idnawire, IDNA 2008, standard library only) is the only runtime dependency, added
+for `tls.name_matches`. RFC 5425 sec. 5.2 requires a locally configured internationalized host name to
+be converted "to the ASCII Compatible Encoding (ACE) format for performing comparisons, as specified
+in Section 7 of [RFC5280]"; RFC 5280 sec. 7 was moved to IDNA 2008 (RFC 5890) by RFC 8399 and now by
+RFC 9549. The standard library cannot do that: its `idna` codec is IDNA 2003, which maps U+00DF to
+"ss" (so `faß.de` equals `fass.de`), splits a name at U+3002 and maps full-width letters, and a
+certificate name that IDNA 2008 keeps apart then matches. Writing a second IDNA implementation here
+would be the failure the portfolio has one home for the conversion to avoid. The dependency is
+unpublished, so it resolves from the sibling checkout (`pythonpath` and `mypy_path` in
+`pyproject.toml`) and CI checks it out into `.deps/`, as pkix and registrata do. A floor with no
+ceiling applies once it publishes.

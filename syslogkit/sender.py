@@ -111,6 +111,7 @@ async def send_tls(
     *,
     server_hostname: str | None = None,
     pinned: Iterable[str] | None = None,
+    unauthenticated_receiver: bool = False,
 ) -> int:
     """Send octet-counted messages over TLS (RFC 5425 sec. 4.3). Returns the count written.
 
@@ -122,11 +123,25 @@ async def send_tls(
     mismatch closes the connection and raises :class:`syslogkit.tls.TlsPolicyError`. With
     ``pinned`` and no ``context``, :func:`syslogkit.tls.pinned_client_context` is used, which
     skips chain and name validation: the pin is then the only authentication (sec. 5.1).
+
+    A context that verifies nothing (``verify_mode`` of ``CERT_NONE``, as
+    :func:`syslogkit.tls.pinned_client_context` returns) with no fingerprints would send to
+    whoever answers, with nothing checked, so it raises :class:`syslogkit.tls.TlsPolicyError`
+    before connecting. RFC 5425 sec. 5.4 does describe that policy for environments where
+    confidentiality does not matter; ``unauthenticated_receiver=True`` says that is what is
+    wanted.
     """
+    pins = None if pinned is None else list(pinned)
     if context is None:
-        if pinned is None:
+        if pins is None:
             raise TlsPolicyError("give a verifying context, or fingerprints to pin")
         context = pinned_client_context()
-    return await _send_stream(
-        host, port, messages, "octet", context, server_hostname or host, pinned
-    )
+    if context.verify_mode == ssl.CERT_NONE and not pins and not unauthenticated_receiver:
+        raise TlsPolicyError(
+            "this context verifies nothing and no fingerprints were given to pin, so the "
+            "receiver would be unauthenticated; pass pinned=[...], a verifying context, or "
+            "unauthenticated_receiver=True (RFC 5425 sec. 5.4)"
+        )
+    if unauthenticated_receiver and not pins:
+        pins = None  # the caller chose no check; an empty pin list must not turn into one that never matches
+    return await _send_stream(host, port, messages, "octet", context, server_hostname or host, pins)

@@ -11,9 +11,13 @@ implemented. DTLS (RFC 6012) is not, and cannot be on the standard library; back
 fingerprint-only TLS trust and interoperability evidence are owed. Read
 [ROADMAP.md](ROADMAP.md) for each row's status before depending on any of it.
 
-**Dependencies.** None at runtime: the standard library only, including `ssl` for TLS. The
-`cryptography` package is allowed for cryptographic primitives and is used only by the tests, to
-make a throwaway CA.
+**Dependencies.** One at runtime, `idnawire`, the portfolio's IDNA 2008 library (itself standard
+library only, an unpublished sibling resolved by path for now); the rest is the standard library,
+including `ssl` for TLS. The zero-dependency rule was broken for it because `tls.name_matches`
+cannot be honest without it: the standard library's `idna` codec is IDNA 2003 and treats
+`faß.de` and `fass.de` as one name, which RFC 5890 does not (justification in
+[docs/strategy.md](docs/strategy.md)). The `cryptography` package is allowed for cryptographic
+primitives and is used only by the tests, to make a throwaway CA.
 
 syslogkit -- RFC 5424 end to end, sender and receiver
 

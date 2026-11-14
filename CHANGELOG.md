@@ -12,6 +12,11 @@ The format follows Keep a Changelog, and this project adheres to Semantic Versio
 - UDP (RFC 5426), plaintext TCP and TLS (RFC 5425, RFC 9662) senders and receivers, and the
   verifying TLS contexts.
 - DTLS (RFC 6012) stays unimplemented: no DTLS exists on the standard library. See ROADMAP.md.
+- `tls.name_matches` compares names under IDNA 2008 through the new runtime dependency `idnawire`
+  (it was IDNA 2003: `faß.de` matched `fass.de`). A presented name that is no IDNA 2008 name now
+  does not match instead of raising; a configured one still raises `TlsPolicyError`.
+- `send_tls` raises `TlsPolicyError` before connecting when the context verifies nothing and no
+  fingerprints are pinned; `unauthenticated_receiver=True` is the explicit opt-out (default change).
 
 ## 0.0.0 - 2026-11-05
 

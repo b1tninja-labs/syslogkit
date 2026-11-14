@@ -19,8 +19,13 @@ Policy, each point pinned by a test:
   server side cannot be built on the standard library: ``ssl`` cannot request a client
   certificate without also verifying it against a CA.
 * :func:`name_matches` is the sec. 5.2 name rule written out (wildcard only as the whole
-  left-most label, ASCII-compatible form for internationalized names) so a test table pins it.
+  left-most label, ASCII-compatible form for internationalized names under IDNA 2008, through
+  ``idnawire``) so a test table pins it.
   The live handshake still uses OpenSSL's own hostname check, which is stricter on some points.
+* ``sender.send_tls`` refuses a context that verifies nothing (such as
+  :func:`pinned_client_context`) when it is given no fingerprints to pin, because that is an
+  unauthenticated receiver (sec. 5.4) reached by omission; the explicit way is
+  ``unauthenticated_receiver=True``.
 """
 
 from __future__ import annotations
@@ -29,6 +34,8 @@ import hashlib
 import hmac
 import ssl
 from collections.abc import Iterable
+
+import idnawire
 
 __all__ = [
     "TlsPolicyError",
@@ -102,11 +109,25 @@ def verify_pinned(connection: ssl.SSLObject | ssl.SSLSocket, allowed: Iterable[s
 
 
 def _ace(name: str) -> str:
-    name = name.rstrip(".").lower()
-    try:
-        return name.encode("idna").decode("ascii") if not name.isascii() else name
-    except UnicodeError:
-        raise TlsPolicyError(f"not a valid host name: {name!r}") from None
+    """Lower-case ASCII-compatible form of ``name`` under IDNA 2008 (RFC 5890), or :class:`TlsPolicyError`.
+
+    A leading ``*`` label is kept as it is and the rest is converted. Only a name with a U-label or an
+    ``xn--`` label goes through :mod:`idnawire`; an ASCII name is folded to lower case and compared as
+    it stands, as before. Case is folded before conversion because IDNA 2008 defines no mapping and an
+    upper-case letter is DISALLOWED (RFC 5891 sec. 5.2 lets the caller map first).
+    """
+    labels = name.rstrip(".").lower().split(".")
+    star = len(labels) > 1 and labels[0] == "*"
+    body = labels[1:] if star else labels
+    kinds = {idnawire.classify(label) for label in body}
+    if idnawire.LabelKind.UNICODE in kinds or idnawire.LabelKind.XN in kinds:
+        try:
+            body = idnawire.to_ascii(".".join(body), idnawire.Mode.LOOKUP, strict_ldh=False).split(
+                "."
+            )
+        except idnawire.IdnaError as error:
+            raise TlsPolicyError(f"not a valid host name: {name!r} ({error})") from None
+    return ".".join([*(["*"] if star else []), *body])
 
 
 def name_matches(configured: str, presented: str, *, wildcards: bool = True) -> bool:
@@ -116,10 +137,18 @@ def name_matches(configured: str, presented: str, *, wildcards: bool = True) -> 
     left-most label and matches exactly one label: ``*.example.com`` matches ``a.example.com``
     and not ``example.com`` or ``a.b.example.com``. ``wildcards=False`` is the option the RFC
     allows for turning wildcards off. Names are compared case-insensitively, with a trailing
-    dot ignored and an internationalized name converted to its ASCII-compatible form first
-    (the standard library's ``idna`` codec, which is IDNA 2003).
+    dot ignored and an internationalized name converted to its ASCII-compatible form first,
+    by IDNA 2008 through :mod:`idnawire` (RFC 5890; sec. 5.2 asks for the ACE form of RFC 5280
+    sec. 7, which RFC 9549 moved to IDNA 2008). The standard library's codec is IDNA 2003 and
+    equates ``faß.de`` with ``fass.de``; this function does not. A ``configured`` name that
+    is no IDNA 2008 name raises :class:`TlsPolicyError`, a caller's mistake; a ``presented`` one
+    is the peer's, and does not match.
     """
-    have, want = _ace(presented), _ace(configured)
+    try:
+        have = _ace(presented)
+    except TlsPolicyError:
+        return False
+    want = _ace(configured)
     if not have or not want:
         return False
     labels = have.split(".")
