@@ -102,7 +102,9 @@ def parse_3164(raw: bytes) -> LegacyMessage:
             found = _TAG.match(raw, pos)
             if found is not None:
                 tag = found.group(1).decode("ascii")
-                pid = found.group(2).decode("ascii") if found.group(2) is not None else None
+                # The tag is ASCII by its pattern; the PID is any byte but "]" and whitespace, so
+                # it is latin-1 text like the hostname (a UDP sender picks these bytes).
+                pid = found.group(2).decode("latin-1") if found.group(2) is not None else None
                 pos = found.end()
                 if raw[pos : pos + 1] == b" ":
                     pos += 1

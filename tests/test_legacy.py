@@ -64,6 +64,17 @@ def test_never_refuses_arbitrary_bytes():
         parse_3164(raw)
 
 
+def test_a_non_ascii_pid_never_raises_and_is_read_like_the_hostname():
+    # Round-18 review F (group 3) finding 1: `_TAG` lets any non-space, non-"]" byte into the PID
+    # and the PID was decoded as ASCII, so b"tag[\xe22]:" raised UnicodeDecodeError out of a
+    # parser documented as never refusing. Hostnames are latin-1 text already; the PID is too.
+    m = parse_3164(b"<13>Nov  1 00:00:00 host tag[\xe22]: msg")
+    assert (m.tag, m.pid, m.content) == ("tag", "\xe22", b"msg")
+    for byte in range(256):
+        raw = b"<13>Nov  1 00:00:00 host tag[" + bytes([byte]) + b"]: msg"
+        assert parse_3164(raw).tag in {"tag", None}
+
+
 def test_tag_longer_than_32_is_not_a_tag():
     m = parse_3164(b"<13>Aug  7 01:02:03 host " + b"a" * 33 + b": x")
     assert m.tag is None
