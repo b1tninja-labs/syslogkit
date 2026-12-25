@@ -523,22 +523,29 @@ async def test_blocking_policy_is_lossless_over_tcp():
 
 async def test_default_tcp_policy_still_drops_oldest_under_the_same_burst():
     gate = asyncio.Event()
+    entered = asyncio.Event()
     got: list[bytes] = []
 
     async def handler(message, peer):
+        entered.set()
         await gate.wait()
         got.append(message.msg)
 
     listener = await receiver.listen_tcp("127.0.0.1", 0, handler, max_pending=2)
     try:
         assert listener.policy == "drop-oldest"
-        await sender.send_tcp("127.0.0.1", listener.address[1], [make(f"m{i}") for i in range(50)])
+        port = listener.address[1]
+        # m0 goes alone so the handler holds it before the burst starts: how many reads the
+        # burst takes, and so when the handler first runs inside it, differs between platforms
+        await sender.send_tcp("127.0.0.1", port, [make("m0")])
+        await wait_for(entered.is_set)
+        await sender.send_tcp("127.0.0.1", port, [make(f"m{i}") for i in range(1, 50)])
         await wait_for(lambda: listener.stats.received == 50)
-        assert listener.stats.dropped_messages == 48  # the burst lands in one read: 50 less two
+        assert listener.stats.dropped_messages == 47  # 50 less the one held and the two queued
         assert listener.stats.backpressure_waits == 0
         gate.set()
         await listener.drain()
-        assert got == [b"m48", b"m49"]
+        assert got == [b"m0", b"m48", b"m49"]
     finally:
         await listener.close()
 
